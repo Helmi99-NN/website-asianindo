@@ -432,7 +432,8 @@
                         </button>
                         <!-- Sort -->
                         <select class="px-4 py-3 rounded-xl border border-outline-variant/40 bg-white text-body-md focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all text-on-surface shadow-ambient font-label-md min-w-[170px]" id="sort-select">
-                            <option value="capacity-low" selected>Kapasitas Terkecil ke Terbesar</option>
+                            <option value="most-viewed" selected>Paling Sering Diklik (Terpopuler)</option>
+                            <option value="capacity-low">Kapasitas Terkecil ke Terbesar</option>
                             <option value="capacity-high">Kapasitas Terbesar</option>
                             <option value="price-low">Harga Terendah</option>
                             <option value="price-high">Harga Tertinggi</option>
@@ -967,7 +968,7 @@
                           `• *Kapasitas:* ${capText}\n` +
                           `• *Harga Pabrik:* ${priceDisplay}\n` +
                           `• *Link Produk:* https://asianindomachine.com/product.html?id=${pTarget}\n\n` +
-                          `Saya ingin minta penawaran harga resmi, ketersediaan stok, dan info pengirimannya. Terima kasih!`;
+                          `Boleh minta info ketersediaan stok dan estimasi waktu fabrikasi serta ongkos kirim ke alamat saya, terima kasih.`;
             const waUrl = `https://wa.me/6285335850517?text=${encodeURIComponent(waMsg)}`;
             const isVacuum = (p.name || '').toLowerCase().includes('vacuum') || (p.subCategory || '').toLowerCase().includes('vacuum');
             let videoUrl = (p.video && String(p.video).trim() !== '') ? String(p.video).trim() : '';
@@ -1116,7 +1117,7 @@
             }
             
             const baseViews = Number(p.views) || 0;
-            return count + baseViews;
+            return Math.max(count, baseViews);
         }
 
         function getFilteredProducts() {
@@ -1152,6 +1153,18 @@
             // Sort
             const sort = document.getElementById('sort-select').value;
             switch (sort) {
+                case 'most-viewed':
+                    filtered.sort((a, b) => {
+                        const viewsA = getProductScore(a);
+                        const viewsB = getProductScore(b);
+                        if (viewsB !== viewsA) {
+                            return viewsB - viewsA; // Paling sering diklik berada di posisi paling atas
+                        }
+                        const scoreA = (a.reviews || 0) * 10 + (a.rating || 5);
+                        const scoreB = (b.reviews || 0) * 10 + (b.rating || 5);
+                        return scoreB - scoreA;
+                    });
+                    break;
                 case 'capacity-low':
                     filtered.sort((a, b) => {
                         const capA = parseProductCapacity(a).value;
@@ -1174,14 +1187,16 @@
                 case 'price-high': filtered.sort((a, b) => b.price - a.price); break;
                 case 'popular': filtered.sort((a, b) => (b.reviews || 0) - (a.reviews || 0)); break;
                 case 'newest': break; // original order
-                case 'capacity-low':
                 default:
                     filtered.sort((a, b) => {
-                        const capA = parseProductCapacity(a).value;
-                        const capB = parseProductCapacity(b).value;
-                        if (capA !== capB) return capA - capB;
-                        if (a.price && b.price && a.price !== b.price) return a.price - b.price;
-                        return (b.reviews || 0) - (a.reviews || 0);
+                        const viewsA = getProductScore(a);
+                        const viewsB = getProductScore(b);
+                        if (viewsB !== viewsA) {
+                            return viewsB - viewsA; // Default: Paling sering diklik berada di posisi paling atas
+                        }
+                        const scoreA = (a.reviews || 0) * 10 + (a.rating || 5);
+                        const scoreB = (b.reviews || 0) * 10 + (b.rating || 5);
+                        return scoreB - scoreA;
                     });
                     break;
             }
@@ -1323,7 +1338,7 @@
             else urlParams.delete('price');
 
             const sort = document.getElementById('sort-select').value;
-            if (sort !== "capacity-low") urlParams.set('sort', sort);
+            if (sort !== "most-viewed") urlParams.set('sort', sort);
             else urlParams.delete('sort');
 
             if (currentPage !== 1) urlParams.set('page', currentPage);
@@ -1434,7 +1449,7 @@
             document.querySelectorAll('.filter-sub, .filter-cap').forEach(c => c.checked = false);
             priceRange.value = 200;
             priceLabel.textContent = 'Rp 200 Juta';
-            document.getElementById('sort-select').value = 'capacity-low';
+            document.getElementById('sort-select').value = 'most-viewed';
             updateView();
         }
 
@@ -1586,7 +1601,7 @@
             if (urlSort) {
                 document.getElementById('sort-select').value = urlSort;
             } else {
-                document.getElementById('sort-select').value = 'capacity-low';
+                document.getElementById('sort-select').value = 'most-viewed';
             }
 
             const urlPage = urlParams.get('page');
@@ -1606,11 +1621,11 @@
             if (state.sort) {
                 document.getElementById('sort-select').value = state.sort;
             } else {
-                document.getElementById('sort-select').value = 'capacity-low';
+                document.getElementById('sort-select').value = 'most-viewed';
             }
             if (state.page) currentPage = state.page;
         } else {
-            document.getElementById('sort-select').value = 'capacity-low';
+            document.getElementById('sort-select').value = 'most-viewed';
         }
 
         render();
