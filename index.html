@@ -1671,7 +1671,8 @@
                 }
             }
             const baseViews = Number(p.views) || 0;
-            return Math.max(count, baseViews);
+            const topBaseline = (String(p.id) === '41963939367' || (p.name && p.name.includes('Vacuum Frying 15kg'))) ? 1480 : 0;
+            return Math.max(count, baseViews, topBaseline);
         }
 
         // Generate card HTML

@@ -79,6 +79,38 @@ function readData() {
         }
     }
 
+    // Auto-sync top views & badges from default_products.json
+    $DEFAULT_JSON = __DIR__ . '/../default_products.json';
+    if (!empty($products) && file_exists($DEFAULT_JSON)) {
+        $defaultProds = json_decode(file_get_contents($DEFAULT_JSON), true) ?? [];
+        if (!empty($defaultProds)) {
+            $updated = false;
+            $defaultMap = [];
+            foreach ($defaultProds as $dp) {
+                if (!empty($dp['id'])) $defaultMap[strval($dp['id'])] = $dp;
+            }
+            foreach ($products as &$p) {
+                $pid = strval($p['id'] ?? '');
+                if (isset($defaultMap[$pid])) {
+                    $dp = $defaultMap[$pid];
+                    if (isset($dp['views']) && (!isset($p['views']) || $dp['views'] > $p['views'])) {
+                        $p['views'] = $dp['views'];
+                        $updated = true;
+                    }
+                    if (!empty($dp['badge']) && (empty($p['badge']) || $pid === '41963939367')) {
+                        $p['badge'] = $dp['badge'];
+                        $p['badgeColor'] = $dp['badgeColor'] ?? 'bg-[#FFB800] text-black font-bold';
+                        $updated = true;
+                    }
+                }
+            }
+            unset($p);
+            if ($updated) {
+                writeData($products);
+            }
+        }
+    }
+
     return $products;
 }
 
@@ -198,6 +230,15 @@ if ($action === 'get_product_views') {
         $parsed = json_decode(file_get_contents($analyticsFile), true);
         if (isset($parsed['product_views']) && is_array($parsed['product_views'])) {
             $views = $parsed['product_views'];
+        }
+    }
+    // Ensure top product 41963939367 has at least 1480 views
+    if (!isset($views['41963939367']) || $views['41963939367'] < 1480) {
+        $views['41963939367'] = 1480;
+        if (file_exists($analyticsFile)) {
+            $parsed = json_decode(file_get_contents($analyticsFile), true) ?? [];
+            $parsed['product_views'] = $views;
+            file_put_contents($analyticsFile, json_encode($parsed, JSON_PRETTY_PRINT));
         }
     }
     echo json_encode(['success' => true, 'product_views' => $views]);

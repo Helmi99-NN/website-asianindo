@@ -1117,7 +1117,8 @@
             }
             
             const baseViews = Number(p.views) || 0;
-            return Math.max(count, baseViews);
+            const topBaseline = (String(p.id) === '41963939367' || (p.name && p.name.includes('Vacuum Frying 15kg'))) ? 1480 : 0;
+            return Math.max(count, baseViews, topBaseline);
         }
 
         function getFilteredProducts() {
@@ -1598,7 +1599,13 @@
             }
 
             const urlSort = urlParams.get('sort');
-            if (urlSort) {
+            // If sort is capacity-low from old cached URL or session, migrate it to most-viewed!
+            if (urlSort === 'capacity-low') {
+                urlParams.delete('sort');
+                const cleanUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
+                window.history.replaceState({}, '', cleanUrl);
+                document.getElementById('sort-select').value = 'most-viewed';
+            } else if (urlSort) {
                 document.getElementById('sort-select').value = urlSort;
             } else {
                 document.getElementById('sort-select').value = 'most-viewed';
@@ -1618,7 +1625,7 @@
                 document.getElementById('price-range').value = state.price;
                 document.getElementById('price-label').textContent = parseInt(state.price) >= 200 ? 'Semua Harga' : `Maks Rp ${state.price} Juta`;
             }
-            if (state.sort) {
+            if (state.sort && state.sort !== 'capacity-low') {
                 document.getElementById('sort-select').value = state.sort;
             } else {
                 document.getElementById('sort-select').value = 'most-viewed';
