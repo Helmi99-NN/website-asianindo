@@ -416,11 +416,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         const str = name + ' ' + cap;
         let m = str.match(/(\d+(?:[.,]\d+)?)\s*(?:-|s\/d|sampai)?\s*(?:\d+(?:[.,]\d+)?)?\s*ton\b/i);
         if (m) return parseFloat(m[1].replace(',', '.')) * 1000;
-        m = str.match(/(\d+(?:[.,]\d+)?)\s*(?:-|s\/d|sampai)?\s*(?:\d+(?:[.,]\d+)?)?\s*kg\b/i);
+        m = str.match(/(\d+(?:[.,]\d+)?)\s*(?:-|s\/d|sampai)?\s*(?:\d+(?:[.,]\d+)?)?\s*(?:gr|gram)\b/i);
+        if (m) return parseFloat(m[1].replace(',', '.')) / 1000;
+        m = str.match(/(\d+(?:[.,]\d+)?)\s*(?:-|s\/d|sampai)?\s*(?:\d+(?:[.,]\d+)?)?\s*(?:kg|kilo|kilogram)\b/i);
         if (m) return parseFloat(m[1].replace(',', '.'));
         m = str.match(/(\d+(?:[.,]\d+)?)\s*(?:-|s\/d|sampai)?\s*(?:\d+(?:[.,]\d+)?)?\s*(?:liter|ltr|l)\b/i);
         if (m) return parseFloat(m[1].replace(',', '.'));
-        m = str.match(/(\d+)\s*(?:rak|loyang|butir)\b/i);
+        m = str.match(/(\d+)\s*(?:rak|loyang|butir|warna)\b/i);
         if (m) return parseFloat(m[1]);
         return 99999;
     }
@@ -430,23 +432,35 @@ document.addEventListener('DOMContentLoaded', async () => {
         const listEl = document.getElementById('capacity-variants-list');
         if (!container || !listEl) return;
 
-        const nameLower = (product.name || '').toLowerCase();
+        const nameLower = (product.name || '').toLowerCase()
+            .replace(/pirolosis/g, 'pirolisis')
+            .replace(/\(?\s*free\s+spinner[^)]*\)?/g, '')
+            .replace(/plus\s+\d+\s*spinner/g, '');
         let familyKeyword = '';
-        const keywords = ['vacuum frying', 'pirolisis', 'spray dryer', 'roasting kopi', 'pasteurisasi', 'evaporator', 'retort', 'pencacah', 'dehydrator', 'vacuum drying', 'penepung', 'pelet', 'peniris minyak', 'spinner'];
+        const keywords = [
+            'vacuum frying', 'pirolisis', 'spray dryer', 'roasting kopi', 'sangrai kopi',
+            'oven pengering', 'rotary dryer', 'destilasi', 'pasteurisasi', 'evaporator',
+            'retort', 'sterilisasi uht', 'presto', 'ekstrak', 'pencacah', 'dehydrator',
+            'vacuum drying', 'penepung', 'giling bumbu', 'pelet', 'packaging otomatis',
+            'sablon', 'homogenizer', 'dough mixer', 'pengaduk adonan', 'peniris minyak', 'spinner'
+        ];
         for (let kw of keywords) {
             if (nameLower.includes(kw)) {
                 familyKeyword = kw;
                 break;
             }
         }
-        if (!familyKeyword && product.subCategory) {
+        if (!familyKeyword && product.subCategory && product.subCategory !== 'Lainnya') {
             familyKeyword = product.subCategory.toLowerCase();
         }
         if (!familyKeyword) return;
 
         const allProducts = window.CATALOG_PRODUCTS || products;
         const siblings = allProducts.filter(p => {
-            const sName = (p.name || '').toLowerCase();
+            let sName = (p.name || '').toLowerCase().replace(/pirolosis/g, 'pirolisis');
+            if (familyKeyword === 'spinner' || familyKeyword === 'peniris minyak') {
+                sName = sName.replace(/\(?\s*free\s+spinner[^)]*\)?/g, '').replace(/plus\s+\d+\s*spinner/g, '');
+            }
             const sPrice = typeof p.price === 'number' ? p.price : parseInt(String(p.price || '0').replace(/\D/g, ''), 10);
             const isAcc = (sPrice > 0 && sPrice < 1500000) && /\b(karet|seal|sparepart|onderdil|baut|selang)\b/i.test(sName);
             if (isAcc) return false;

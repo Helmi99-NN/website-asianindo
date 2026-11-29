@@ -909,6 +909,13 @@
                 return { value: parseFloat(match[1].replace(',', '.')), isAccessory: false };
             }
 
+            // 4b. Satuan Warna (contoh: "1 Warna", "2 Warna", "3 Warna", "4 Warna" pada Mesin Sablon)
+            const warnaRegex = /(\d+)\s*warna\b/i;
+            match = name.match(warnaRegex) || cap.match(warnaRegex);
+            if (match) {
+                return { value: parseInt(match[1], 10), isAccessory: false };
+            }
+
             // 5. Angka di dalam field capacity: contoh "50 kg." atau "100"
             const capNumRegex = /(\d+[.,]?\d*)/;
             match = cap.match(capNumRegex);
@@ -1121,8 +1128,43 @@
             return Math.max(count, baseViews, topBaseline);
         }
 
+        let userManualSort = false;
+
+        function normalizeSearchText(str) {
+            return (str || '').toLowerCase()
+                .replace(/pirolosis/g, 'pirolisis')
+                .replace(/\bspiner\b/g, 'spinner')
+                .replace(/shreder/g, 'shredder')
+                .replace(/hummer/g, 'hammer')
+                .trim();
+        }
+
+        function isPrimaryMachineMatch(p, coreSearch) {
+            if (!p || !coreSearch) return false;
+            let nameNorm = normalizeSearchText(p.name);
+            const subNorm = normalizeSearchText(p.subCategory);
+
+            // Exclude incidental bonus mention "(Free Spinner & Kompor)" or "plus 2 spinner" when user searches for "spinner"
+            if (coreSearch.includes('spinner')) {
+                nameNorm = nameNorm
+                    .replace(/\(?\s*free\s+spinner[^)]*\)?/g, '')
+                    .replace(/plus\s+\d+\s*spinner/g, '');
+            }
+
+            if (nameNorm.includes(coreSearch) || subNorm.includes(coreSearch)) return true;
+
+            const tokens = coreSearch.split(/\s+/).filter(Boolean);
+            if (tokens.length > 1) {
+                const combined = nameNorm + ' ' + subNorm;
+                if (tokens.every(t => combined.includes(t))) return true;
+            }
+            return false;
+        }
+
         function getFilteredProducts() {
             const search = document.getElementById('search-input').value.toLowerCase().trim();
+            const searchNorm = normalizeSearchText(search);
+            const coreSearch = (searchNorm.replace(/^mesin\s+/, '').trim()) || searchNorm;
             const priceMax = parseInt(document.getElementById('price-range').value) * 1000000;
 
             // Get checked categories
@@ -1137,9 +1179,26 @@
             const capChecks = document.querySelectorAll('.filter-cap:checked');
             const caps = Array.from(capChecks).map(c => c.value);
 
+            const hasPrimarySearchMatch = coreSearch ? products.some(p => isPrimaryMachineMatch(p, coreSearch)) : false;
+
             let filtered = products.filter(p => {
-                // Search
-                if (search && !(p.name || '').toLowerCase().includes(search) && !(p.desc || p.description || '').toLowerCase().includes(search) && !(p.subCategory || '').toLowerCase().includes(search) && !(p.category || '').toLowerCase().includes(search)) return false;
+                // Search: prioritize primary machine title/subCategory match so unrelated description-only products don't pollute machine searches
+                if (coreSearch) {
+                    if (hasPrimarySearchMatch) {
+                        if (!isPrimaryMachineMatch(p, coreSearch)) return false;
+                    } else {
+                        const fullText = normalizeSearchText(
+                            (p.name || '') + ' ' +
+                            (p.subCategory || '') + ' ' +
+                            (p.category || '') + ' ' +
+                            (p.desc || p.description || '')
+                        );
+                        const tokens = coreSearch.split(/\s+/).filter(Boolean);
+                        if (!fullText.includes(coreSearch) && !fullText.includes(searchNorm) && !(tokens.length > 1 && tokens.every(t => fullText.includes(t)))) {
+                            return false;
+                        }
+                    }
+                }
                 // Category
                 if (cats.length > 0 && !cats.includes(p.category)) return false;
                 // Sub-category
@@ -1151,8 +1210,15 @@
                 return true;
             });
 
+            // Auto-sort by smallest capacity first (capacity-low) whenever user searches a machine or filters by sub-category/capacity
+            const hasMachineSearchOrFilter = Boolean(coreSearch || subs.length > 0 || caps.length > 0);
+            const sortSelectEl = document.getElementById('sort-select');
+            if (!userManualSort && sortSelectEl) {
+                sortSelectEl.value = hasMachineSearchOrFilter ? 'capacity-low' : 'most-viewed';
+            }
+
             // Sort
-            const sort = document.getElementById('sort-select').value;
+            const sort = sortSelectEl ? sortSelectEl.value : (hasMachineSearchOrFilter ? 'capacity-low' : 'most-viewed');
             switch (sort) {
                 case 'most-viewed':
                     filtered.sort((a, b) => {
@@ -1239,6 +1305,7 @@
                     } else if (type === 'search') {
                         document.getElementById('search-input').value = '';
                     }
+                    userManualSort = false;
                     updateView();
                 });
             });
@@ -1339,7 +1406,7 @@
             else urlParams.delete('price');
 
             const sort = document.getElementById('sort-select').value;
-            if (sort !== "most-viewed") urlParams.set('sort', sort);
+            if (userManualSort) urlParams.set('sort', sort);
             else urlParams.delete('sort');
 
             if (currentPage !== 1) urlParams.set('page', currentPage);
@@ -1373,6 +1440,7 @@
                 cap: caps,
                 price: price,
                 sort: sort,
+                userManualSort: userManualSort,
                 page: currentPage
             }));
         }
@@ -1385,7 +1453,10 @@
         let searchTimeout;
         document.getElementById('search-input').addEventListener('input', function() {
             clearTimeout(searchTimeout);
-            searchTimeout = setTimeout(updateView, 300);
+            searchTimeout = setTimeout(() => {
+                userManualSort = false;
+                updateView();
+            }, 300);
         });
 
         // Copy search link button
@@ -1419,12 +1490,16 @@
         if (clearBtn) {
             clearBtn.addEventListener('click', function() {
                 document.getElementById('search-input').value = '';
+                userManualSort = false;
                 updateView();
             });
         }
 
         // Sort
-        document.getElementById('sort-select').addEventListener('change', updateView);
+        document.getElementById('sort-select').addEventListener('change', () => {
+            userManualSort = true;
+            updateView();
+        });
 
         // Price range
         const priceRange = document.getElementById('price-range');
@@ -1437,7 +1512,10 @@
 
         // Desktop filters
         document.querySelectorAll('.filter-cat, .filter-sub, .filter-cap').forEach(el => {
-            el.addEventListener('change', updateView);
+            el.addEventListener('change', () => {
+                userManualSort = false;
+                updateView();
+            });
         });
 
         // Reset desktop
@@ -1450,6 +1528,7 @@
             document.querySelectorAll('.filter-sub, .filter-cap').forEach(c => c.checked = false);
             priceRange.value = 200;
             priceLabel.textContent = 'Rp 200 Juta';
+            userManualSort = false;
             document.getElementById('sort-select').value = 'most-viewed';
             updateView();
         }
@@ -1508,6 +1587,7 @@
                 if (desktopCheckboxes[i]) desktopCheckboxes[i].checked = c.checked;
             });
             closeMobileFilter();
+            userManualSort = false;
             updateView();
         });
 
@@ -1599,16 +1679,26 @@
             }
 
             const urlSort = urlParams.get('sort');
-            // If sort is capacity-low from old cached URL or session, migrate it to most-viewed!
-            if (urlSort === 'capacity-low') {
-                urlParams.delete('sort');
-                const cleanUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
-                window.history.replaceState({}, '', cleanUrl);
-                document.getElementById('sort-select').value = 'most-viewed';
-            } else if (urlSort) {
+            const hasSearchOrFilterInUrl = Boolean(urlSearch || urlSub || urlCap);
+            if (hasSearchOrFilterInUrl) {
+                if (urlSort) {
+                    document.getElementById('sort-select').value = urlSort;
+                    userManualSort = (urlSort !== 'capacity-low');
+                } else {
+                    document.getElementById('sort-select').value = 'capacity-low';
+                    userManualSort = false;
+                }
+            } else if (urlSort && urlSort !== 'capacity-low') {
                 document.getElementById('sort-select').value = urlSort;
+                userManualSort = true;
             } else {
+                if (urlSort === 'capacity-low') {
+                    urlParams.delete('sort');
+                    const cleanUrl = window.location.pathname + (urlParams.toString() ? '?' + urlParams.toString() : '');
+                    window.history.replaceState({}, '', cleanUrl);
+                }
                 document.getElementById('sort-select').value = 'most-viewed';
+                userManualSort = false;
             }
 
             const urlPage = urlParams.get('page');
@@ -1625,14 +1715,21 @@
                 document.getElementById('price-range').value = state.price;
                 document.getElementById('price-label').textContent = parseInt(state.price) >= 200 ? 'Semua Harga' : `Maks Rp ${state.price} Juta`;
             }
-            if (state.sort && state.sort !== 'capacity-low') {
+            const hasSearchOrFilterInState = Boolean(state.search || (state.sub && state.sub.length > 0) || (state.cap && state.cap.length > 0));
+            if (hasSearchOrFilterInState) {
+                document.getElementById('sort-select').value = (state.userManualSort && state.sort) ? state.sort : 'capacity-low';
+                userManualSort = Boolean(state.userManualSort);
+            } else if (state.userManualSort && state.sort) {
                 document.getElementById('sort-select').value = state.sort;
+                userManualSort = true;
             } else {
                 document.getElementById('sort-select').value = 'most-viewed';
+                userManualSort = false;
             }
             if (state.page) currentPage = state.page;
         } else {
             document.getElementById('sort-select').value = 'most-viewed';
+            userManualSort = false;
         }
 
         render();
